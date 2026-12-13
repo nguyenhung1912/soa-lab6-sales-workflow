@@ -1,0 +1,34 @@
+{
+  "properties": [
+    {
+      "name": "auth.service.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL of Auth Service (SOA Lab 2).",
+      "defaultValue": "http://localhost:8080"
+    },
+    {
+      "name": "product.service.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL of Product Service (SOA Lab 3).",
+      "defaultValue": "http://localhost:8081"
+    },
+    {
+      "name": "order.service.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL of Order Service (SOA Lab 4).",
+      "defaultValue": "http://localhost:8082"
+    },
+    {
+      "name": "reporting.service.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL of Reporting Service (SOA Lab 5).",
+      "defaultValue": "http://localhost:8083"
+    },
+    {
+      "name": "workflow.default.cost-ratio",
+      "type": "java.math.BigDecimal",
+      "description": "Default cost-to-revenue ratio used when unit cost is not explicitly provided.",
+      "defaultValue": "0.70"
+    }
+  ]
+}

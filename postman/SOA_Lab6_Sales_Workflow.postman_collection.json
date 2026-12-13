@@ -1,0 +1,312 @@
+{
+  "info": {
+    "name": "SOA Lab 6 - Sales Process Workflow & Services Testing",
+    "description": "Bộ kiểm thử quy trình bán hàng chuẩn SOA (Lab 6) kết nối 5 dịch vụ: Auth (8080), Product (8081), Order (8082), Reporting (8083) và Sales Workflow Orchestrator (8084).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "authUrl", "value": "http://localhost:8080" },
+    { "key": "productUrl", "value": "http://localhost:8081" },
+    { "key": "orderUrl", "value": "http://localhost:8082" },
+    { "key": "reportingUrl", "value": "http://localhost:8083" },
+    { "key": "workflowUrl", "value": "http://localhost:8084" },
+    { "key": "jwtToken", "value": "" },
+    { "key": "productId", "value": "1" },
+    { "key": "productPrice", "value": "15000000" },
+    { "key": "orderId", "value": "1" },
+    { "key": "orderReportId", "value": "1" },
+    { "key": "productReportId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Quy trình chuẩn SOA qua Orchestrator (Port 8084)",
+      "item": [
+        {
+          "name": "0.1 Kiểm tra sức khỏe 5 dịch vụ SOA",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{workflowUrl}}/api/workflow/health"
+          }
+        },
+        {
+          "name": "0.2 Đăng nhập lấy JWT Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login thành công (200)', () => pm.response.to.have.status(200));",
+                  "const res = pm.response.json();",
+                  "if (res.token) { pm.collectionVariables.set('jwtToken', res.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userName\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{workflowUrl}}/api/workflow/auth/login"
+          }
+        },
+        {
+          "name": "1. Chọn sản phẩm (GET products)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lấy danh sách sản phẩm (200)', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "if (Array.isArray(list) && list.length > 0) {",
+                  "  pm.collectionVariables.set('productId', list[0].id);",
+                  "  pm.collectionVariables.set('productPrice', list[0].price);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{workflowUrl}}/api/workflow/products"
+          }
+        },
+        {
+          "name": "2. Tạo đơn hàng, thêm order_items & trừ tồn kho",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Tạo đơn hàng thành công (201)', () => pm.response.to.have.status(201));",
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.order) { pm.collectionVariables.set('orderId', res.data.order.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Nguyễn Văn An\",\n  \"customer_email\": \"an.nguyen@example.com\",\n  \"items\": [\n    {\n      \"product_id\": {{productId}},\n      \"quantity\": 1,\n      \"unit_price\": {{productPrice}}\n    }\n  ]\n}"
+            },
+            "url": "{{workflowUrl}}/api/workflow/orders"
+          }
+        },
+        {
+          "name": "3. Thanh toán, vận chuyển & cập nhật trạng thái completed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Cập nhật completed thành công (200)', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\",\n  \"payment_method\": \"VNPAY\",\n  \"shipping_provider\": \"GHN Express\"\n}"
+            },
+            "url": "{{workflowUrl}}/api/workflow/orders/{{orderId}}/complete"
+          }
+        },
+        {
+          "name": "4. Tạo báo cáo đơn hàng & báo cáo sản phẩm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Tạo báo cáo thành công (201)', () => pm.response.to.have.status(201));",
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.orderReport) { pm.collectionVariables.set('orderReportId', res.data.orderReport.id); }",
+                  "if (res.data && res.data.productReports && res.data.productReports.length > 0) {",
+                  "  pm.collectionVariables.set('productReportId', res.data.productReports[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": {{orderId}},\n  \"cost_ratio\": 0.70\n}"
+            },
+            "url": "{{workflowUrl}}/api/workflow/reports/generate"
+          }
+        },
+        {
+          "name": "5. Thống kê bán hàng tổng hợp (Dashboard Analytics)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{workflowUrl}}/api/workflow/analytics"
+          }
+        },
+        {
+          "name": "6. [1-Click] Full Checkout Workflow (Bước 2 -> 4)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Trần Thị Bình\",\n  \"customer_email\": \"binh.tran@example.com\",\n  \"cost_ratio\": 0.70,\n  \"payment_method\": \"MOMO\",\n  \"shipping_provider\": \"GHTK\",\n  \"items\": [\n    {\n      \"product_id\": {{productId}},\n      \"quantity\": 1,\n      \"unit_price\": {{productPrice}}\n    }\n  ]\n}"
+            },
+            "url": "{{workflowUrl}}/api/workflow/checkout/full"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Kiểm thử trực tiếp từng API dịch vụ theo đề Lab 6",
+      "item": [
+        {
+          "name": "GET :8081/products",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{productUrl}}/products"
+          }
+        },
+        {
+          "name": "POST :8082/orders",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Nguyễn Văn C\",\n  \"customer_email\": \"c.nguyen@example.com\",\n  \"status\": \"pending\",\n  \"items\": []\n}"
+            },
+            "url": "{{orderUrl}}/orders"
+          }
+        },
+        {
+          "name": "POST :8082/order_items",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": {{orderId}},\n  \"product_id\": {{productId}},\n  \"quantity\": 1,\n  \"unit_price\": {{productPrice}}\n}"
+            },
+            "url": "{{orderUrl}}/order_items"
+          }
+        },
+        {
+          "name": "PUT :8082/orders/:id (completed)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\"\n}"
+            },
+            "url": "{{orderUrl}}/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "POST :8083/reports/orders",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": {{orderId}},\n  \"cost_ratio\": 0.70\n}"
+            },
+            "url": "{{reportingUrl}}/reports/orders"
+          }
+        },
+        {
+          "name": "POST :8083/reports/products",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": {{productId}},\n  \"cost_ratio\": 0.70\n}"
+            },
+            "url": "{{reportingUrl}}/reports/products"
+          }
+        },
+        {
+          "name": "GET :8083/reports/orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{reportingUrl}}/reports/orders"
+          }
+        },
+        {
+          "name": "GET :8083/reports/orders/:id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{reportingUrl}}/reports/orders/{{orderReportId}}"
+          }
+        },
+        {
+          "name": "GET :8083/reports/products",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{reportingUrl}}/reports/products"
+          }
+        },
+        {
+          "name": "GET :8083/reports/products/:id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{reportingUrl}}/reports/products/{{productReportId}}"
+          }
+        }
+      ]
+    }
+  ]
+}
