@@ -12,7 +12,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 /**
- * REST client communicating with Auth Service (Lab 2 - Port 8080).
+ * Client for Auth Service.
  */
 @Service
 public class AuthServiceClient extends BaseServiceClient {
@@ -22,6 +22,9 @@ public class AuthServiceClient extends BaseServiceClient {
         super(restClient, authBaseUrl, "Auth Service", "auth_service_8080");
     }
 
+    /**
+     * Logs in and returns JWT response.
+     */
     public AuthResponse login(LoginRequest request) {
         try {
             AuthResponse response = restClient.post()

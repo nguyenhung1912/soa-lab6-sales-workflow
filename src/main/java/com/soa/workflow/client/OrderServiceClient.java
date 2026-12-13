@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST client communicating with Order Service (Lab 4 - Port 8082).
+ * Client for Order Service.
  */
 @Service
 public class OrderServiceClient extends BaseServiceClient {
@@ -48,7 +48,7 @@ public class OrderServiceClient extends BaseServiceClient {
     }
 
     /**
-     * Calls POST /orders to create the order header before adding order_items.
+     * Creates a new order header.
      */
     public OrderDto createOrderHeader(String customerName, String customerEmail) {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -72,7 +72,7 @@ public class OrderServiceClient extends BaseServiceClient {
     }
 
     /**
-     * Calls POST /order_items to attach an item to an existing order.
+     * Adds an item to an order.
      */
     public OrderDto.OrderItemDto createOrderItem(Integer orderId, Integer productId, String productName,
             Integer quantity, BigDecimal unitPrice) {
@@ -96,7 +96,7 @@ public class OrderServiceClient extends BaseServiceClient {
     }
 
     /**
-     * Calls PUT /orders/{id} to update the order status (e.g. "completed").
+     * Updates order status.
      */
     public OrderDto updateOrderStatus(Integer orderId, String status) {
         return execute("cập nhật trạng thái đơn hàng ID = " + orderId, () -> {
@@ -112,7 +112,7 @@ public class OrderServiceClient extends BaseServiceClient {
     }
 
     /**
-     * Compensation action: deletes an incomplete order if a downstream step fails.
+     * Deletes an order during rollback.
      */
     public void deleteOrderForRollback(Integer orderId) {
         try {
@@ -122,7 +122,6 @@ public class OrderServiceClient extends BaseServiceClient {
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception ignored) {
-            // Best-effort rollback in SOA compensation flow
         }
     }
 }

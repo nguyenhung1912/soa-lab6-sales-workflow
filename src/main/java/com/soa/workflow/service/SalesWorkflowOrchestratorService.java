@@ -20,8 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Pure SOA Orchestrator coordinating single-responsibility step services
- * across Auth (8080), Product (8081), Order (8082), and Reporting (8083).
+ * Coordinates the sales workflow across services.
  */
 @Service
 public class SalesWorkflowOrchestratorService implements SalesWorkflowOrchestrator {

@@ -1,7 +1,7 @@
 package com.soa.workflow.exception;
 
 /**
- * Exception thrown when a downstream SOA service call fails.
+ * Exception for downstream service errors.
  */
 public class DownstreamServiceException extends RuntimeException {
 

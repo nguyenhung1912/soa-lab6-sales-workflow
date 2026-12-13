@@ -36,8 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Integration tests covering JWT security, step-by-step workflow, full checkout,
- * analytics calculation, and SOA Saga compensation rollback.
+ * Integration tests for sales workflow APIs.
  */
 @SpringBootTest
 class SalesWorkflowIntegrationTest {
@@ -241,7 +240,6 @@ class SalesWorkflowIntegrationTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // Verify SOA Saga compensation executed: restore p1 stock to 10 and delete incomplete order 202
         verify(productServiceClient).updateProductQuantity(p1, 10);
         verify(orderServiceClient).deleteOrderForRollback(202);
     }

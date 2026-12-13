@@ -5,11 +5,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
 /**
- * Provides a shared RestClient bean for calling downstream SOA services.
+ * RestClient configuration.
  */
 @Configuration
 public class RestClientConfig {
 
+    /**
+     * Creates RestClient bean.
+     */
     @Bean
     public RestClient restClient() {
         return RestClient.builder().build();

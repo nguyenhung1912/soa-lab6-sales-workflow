@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Order contract from Order Service (Lab 4 - Port 8082).
+ * Order DTO.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class OrderDto {
@@ -91,7 +91,7 @@ public class OrderDto {
     }
 
     /**
-     * Order item contract matching Lab 4 snake_case JSON fields.
+     * Order item DTO.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class OrderItemDto {

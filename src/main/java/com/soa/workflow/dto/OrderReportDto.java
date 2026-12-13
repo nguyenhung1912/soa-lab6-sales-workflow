@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Order report contract from Reporting Service (Lab 5 - Port 8083).
+ * Order report DTO.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class OrderReportDto {

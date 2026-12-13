@@ -9,8 +9,7 @@ import org.springframework.web.client.RestClient;
 import java.util.function.Supplier;
 
 /**
- * Shared base client eliminating duplicated JWT header construction, health probing,
- * and downstream error handling across all SOA REST clients (DRY).
+ * Base REST client for downstream services.
  */
 public abstract class BaseServiceClient implements DownstreamHealthCheck {
 

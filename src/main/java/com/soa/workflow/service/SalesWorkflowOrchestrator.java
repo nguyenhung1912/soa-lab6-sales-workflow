@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * High-level abstraction for the SOA Sales Process Orchestrator (DIP).
+ * Sales workflow orchestrator contract.
  */
 public interface SalesWorkflowOrchestrator {
 

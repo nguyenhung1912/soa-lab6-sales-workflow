@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * Product report contract from Reporting Service (Lab 5 - Port 8083).
+ * Product report DTO.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ProductReportDto {

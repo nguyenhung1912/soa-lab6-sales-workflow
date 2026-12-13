@@ -1,16 +1,11 @@
 package com.soa.workflow.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
- * Login credentials payload forwarded to Auth Service (Lab 2).
+ * Login request DTO.
  */
 public class LoginRequest {
 
-    @Schema(description = "Tên đăng nhập", example = "your_username")
     private String userName;
-
-    @Schema(description = "Mật khẩu", example = "your_password")
     private String password;
 
     public LoginRequest() {

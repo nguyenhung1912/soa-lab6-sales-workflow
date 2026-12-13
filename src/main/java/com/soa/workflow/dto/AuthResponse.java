@@ -3,7 +3,7 @@ package com.soa.workflow.dto;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
- * Auth response contract from Auth Service (Lab 2 - Port 8080).
+ * Auth response DTO.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AuthResponse {

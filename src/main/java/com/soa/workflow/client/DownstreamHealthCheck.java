@@ -1,17 +1,17 @@
 package com.soa.workflow.client;
 
 /**
- * Contract for checking downstream SOA service availability (ISP & OCP).
+ * Checks downstream service health.
  */
 public interface DownstreamHealthCheck {
 
     /**
-     * Unique key used in the health response payload (e.g. "product_service_8081").
+     * Gets service key.
      */
     String getServiceKey();
 
     /**
-     * Returns true when the downstream service responds.
+     * Checks if service is up.
      */
     boolean isHealthy();
 }

@@ -16,8 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Single-responsibility service for Step 2: validating stock, creating order + order_items,
- * deducting inventory, and executing SOA Saga compensation rollback on failure (SRP).
+ * Handles order creation and stock updates.
  */
 @Service
 public class OrderPlacementService {
@@ -30,6 +29,9 @@ public class OrderPlacementService {
         this.orderServiceClient = orderServiceClient;
     }
 
+    /**
+     * Creates an order, adds items, and deducts stock.
+     */
     public WorkflowExecutionResult placeOrderAndDeductStock(PlaceOrderWorkflowRequest request) {
         validateRequest(request);
 
@@ -168,7 +170,6 @@ public class OrderPlacementService {
             try {
                 productServiceClient.updateProductQuantity(snapshot, snapshot.getQuantity());
             } catch (Exception ignored) {
-                // Best-effort stock restoration
             }
         }
         orderServiceClient.deleteOrderForRollback(orderId);

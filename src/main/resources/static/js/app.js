@@ -3,10 +3,11 @@
         token: sessionStorage.getItem("soa_jwt_token") || "",
         userName: sessionStorage.getItem("soa_user_name") || "",
         products: [],
-        cart: [], // { productId, name, price, stock, quantity }
+        orders: [],
+        orderFilter: "all",
+        cart: [],
         activeOrder: null,
-        activeFulfillment: null,
-        traces: []
+        activeFulfillment: null
     };
 
     const $ = (id) => document.getElementById(id);
@@ -16,13 +17,27 @@
         return new Intl.NumberFormat("vi-VN").format(Math.round(num)) + " ₫";
     }
 
+    function formatStatus(status) {
+        if (status === "completed") return "Hoàn tất";
+        if (status === "cancelled") return "Đã hủy";
+        return "Chờ xử lý";
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
     let toastTimer = null;
     function showToast(message, type = "info") {
         const toast = $("toast");
         toast.textContent = message;
         toast.className = "toast " + (type === "error" ? "error" : type === "success" ? "success" : "");
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toast.classList.add("hidden"), 4200);
+        toastTimer = setTimeout(() => toast.classList.add("hidden"), 3800);
     }
 
     async function apiFetch(path, options = {}) {
@@ -39,81 +54,25 @@
             data = { message: text };
         }
         if (!res.ok) {
-            const msg = (data && data.message) ? data.message : `Lỗi HTTP ${res.status}`;
+            const msg = (data && data.message) ? data.message : `Yêu cầu thất bại (${res.status})`;
             throw new Error(msg);
         }
         return data;
     }
 
-    async function checkHealth() {
-        try {
-            const res = await apiFetch("/api/workflow/health", { skipAuth: true });
-            const statuses = (res && res.data) || {};
-            document.querySelectorAll(".health-pill").forEach((pill) => {
-                const key = pill.dataset.svc;
-                const dot = pill.querySelector(".dot");
-                const up = statuses[key] === "UP";
-                dot.className = "dot " + (up ? "dot-up" : "dot-down");
-            });
-        } catch (err) {
-            showToast("Không kiểm tra được trạng thái dịch vụ: " + err.message, "error");
-        }
-    }
-
     function setAuthenticatedUI(isAuth) {
         $("authSection").classList.toggle("hidden", isAuth);
         $("workspace").classList.toggle("hidden", !isAuth);
+        $("mainNav").classList.toggle("hidden", !isAuth);
         $("userChip").classList.toggle("hidden", !isAuth);
         if (isAuth) {
-            $("userChipName").textContent = state.userName || "admin";
+            const name = state.userName || "admin";
+            $("userChipName").textContent = name;
+            $("userAvatar").textContent = name.charAt(0).toUpperCase();
             loadProducts();
             loadOrders();
             loadAnalytics();
         }
-    }
-
-    function setStepper(stepDoneMax, activeStep) {
-        for (let i = 1; i <= 5; i++) {
-            const el = $("st" + i);
-            el.classList.remove("active", "done");
-            if (i <= stepDoneMax) {
-                el.classList.add("done");
-            } else if (i === activeStep) {
-                el.classList.add("active");
-            }
-        }
-    }
-
-    function appendTraces(entries) {
-        if (!Array.isArray(entries) || entries.length === 0) return;
-        state.traces.unshift(...entries.slice().reverse());
-        renderTraces();
-    }
-
-    function renderTraces() {
-        const container = $("traceList");
-        if (state.traces.length === 0) {
-            container.innerHTML = `<p class="muted">Các lời gọi API tới Product (8081), Order (8082), Reporting (8083) sẽ hiển thị trực tiếp tại đây.</p>`;
-            return;
-        }
-        container.innerHTML = state.traces.map((t) => `
-            <div class="trace-row">
-                <strong>${escapeHtml(t.step || "")}</strong>
-                <span>${escapeHtml(t.service || "")}</span>
-                <span class="method-tag method-${escapeHtml(t.method || "GET")}">${escapeHtml(t.method || "")}</span>
-                <code>${escapeHtml(t.endpoint || "")}</code>
-                <span>${escapeHtml(t.status || "")}</span>
-                <span>${escapeHtml(t.detail || "")}</span>
-            </div>
-        `).join("");
-    }
-
-    function escapeHtml(str) {
-        return String(str)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
     }
 
     async function loadProducts() {
@@ -121,16 +80,8 @@
             const products = await apiFetch("/api/workflow/products");
             state.products = Array.isArray(products) ? products : [];
             renderProducts();
-            appendTraces([{
-                step: "Step 1",
-                service: "Product Service (8081)",
-                method: "GET",
-                endpoint: "/products",
-                status: "200 OK",
-                detail: `Tải thành công ${state.products.length} sản phẩm`
-            }]);
         } catch (err) {
-            $("productGrid").innerHTML = `<p class="muted">Lỗi tải sản phẩm: ${escapeHtml(err.message)}</p>`;
+            $("productGrid").innerHTML = `<p class="empty-text">Không thể tải sản phẩm: ${escapeHtml(err.message)}</p>`;
             showToast(err.message, "error");
         }
     }
@@ -142,28 +93,37 @@
         );
         const grid = $("productGrid");
         if (filtered.length === 0) {
-            grid.innerHTML = `<p class="muted">Không tìm thấy sản phẩm phù hợp.</p>`;
+            grid.innerHTML = `<p class="empty-text">Không tìm thấy sản phẩm phù hợp.</p>`;
             return;
         }
         grid.innerHTML = filtered.map((p) => {
-            const outOfStock = !p.quantity || p.quantity <= 0;
+            const qty = p.quantity ?? 0;
+            const outOfStock = qty <= 0;
+            const stockClass = outOfStock ? "out" : qty <= 5 ? "low" : "";
+            const inCart = state.cart.find((c) => c.productId === p.id);
+            const btnLabel = outOfStock
+                ? "Hết hàng"
+                : inCart
+                    ? `Thêm nữa (đã chọn ${inCart.quantity})`
+                    : "Thêm vào giỏ";
+
             return `
-                <div class="product-card">
+                <article class="product-card ${inCart ? "in-cart" : ""}">
                     <div>
-                        <h3>#${p.id} — ${escapeHtml(p.name)}</h3>
-                        <p class="product-desc">${escapeHtml(p.description || "Sản phẩm thuộc hệ thống SOA")}</p>
+                        <h3 class="product-title">${escapeHtml(p.name)}</h3>
+                        <p class="product-desc">${escapeHtml(p.description || "")}</p>
                     </div>
-                    <div>
+                    <div class="product-foot">
                         <div class="product-meta">
                             <span class="price">${formatMoney(p.price)}</span>
-                            <span class="stock-badge ${outOfStock ? "out" : ""}">Kho: ${p.quantity ?? 0}</span>
+                            <span class="stock-tag ${stockClass}">${outOfStock ? "Hết hàng" : "Còn " + qty}</span>
                         </div>
-                        <button class="btn btn-primary btn-sm" style="width:100%;margin-top:10px"
+                        <button class="btn ${inCart ? "btn-primary" : "btn-secondary"} btn-sm btn-block"
                                 data-add-product="${p.id}" ${outOfStock ? "disabled" : ""}>
-                            ${outOfStock ? "Hết hàng" : "+ Thêm vào giỏ"}
+                            ${btnLabel}
                         </button>
                     </div>
-                </div>
+                </article>
             `;
         }).join("");
     }
@@ -175,7 +135,7 @@
         const existing = state.cart.find((c) => c.productId === productId);
         if (existing) {
             if (existing.quantity >= product.quantity) {
-                showToast(`Sản phẩm '${product.name}' chỉ còn ${product.quantity} trong kho`, "error");
+                showToast(`Sản phẩm "${product.name}" chỉ còn ${product.quantity} trong kho.`, "error");
                 return;
             }
             existing.quantity += 1;
@@ -189,12 +149,32 @@
             });
         }
         renderCart();
+        renderProducts();
+    }
+
+    function changeCartQty(productId, delta) {
+        const item = state.cart.find((c) => c.productId === productId);
+        if (!item) return;
+        const nextQty = item.quantity + delta;
+        if (nextQty <= 0) {
+            state.cart = state.cart.filter((c) => c.productId !== productId);
+        } else if (nextQty > item.stock) {
+            showToast(`Sản phẩm chỉ còn ${item.stock} trong kho.`, "error");
+            return;
+        } else {
+            item.quantity = nextQty;
+        }
+        renderCart();
+        renderProducts();
     }
 
     function renderCart() {
         const list = $("cartList");
+        const totalUnits = state.cart.reduce((sum, item) => sum + item.quantity, 0);
+        $("cartCountBadge").textContent = totalUnits;
+
         if (state.cart.length === 0) {
-            list.innerHTML = `<p class="muted">Chưa có sản phẩm nào trong giỏ hàng. Hãy chọn sản phẩm ở cột bên trái.</p>`;
+            list.innerHTML = `<p class="empty-text">Chọn sản phẩm bên trái để thêm vào đơn hàng.</p>`;
             $("cartSubtotal").textContent = "0 ₫";
             $("cartEstProfit").textContent = "0 ₫";
             return;
@@ -205,15 +185,17 @@
             const lineTotal = item.price * item.quantity;
             subtotal += lineTotal;
             return `
-                <div class="cart-row">
-                    <div>
-                        <strong>${escapeHtml(item.name)}</strong>
-                        <div class="muted">${formatMoney(item.price)} / sp (Kho: ${item.stock})</div>
+                <div class="cart-item">
+                    <div class="cart-item-info">
+                        <div class="cart-item-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+                        <div class="cart-item-price">${formatMoney(item.price)}</div>
                     </div>
-                    <input class="qty-input" type="number" min="1" max="${item.stock}"
-                           value="${item.quantity}" data-qty-product="${item.productId}">
-                    <strong>${formatMoney(lineTotal)}</strong>
-                    <button class="link-btn" type="button" data-remove-product="${item.productId}">Xóa</button>
+                    <div class="qty-stepper">
+                        <button class="qty-btn" type="button" data-qty-dec="${item.productId}" aria-label="Giảm">−</button>
+                        <span class="qty-value">${item.quantity}</span>
+                        <button class="qty-btn" type="button" data-qty-inc="${item.productId}" aria-label="Tăng">+</button>
+                    </div>
+                    <span class="cart-item-total">${formatMoney(lineTotal)}</span>
                 </div>
             `;
         }).join("");
@@ -228,10 +210,10 @@
         const customerName = $("customerName").value.trim();
         const customerEmail = $("customerEmail").value.trim();
         if (!customerName || !customerEmail) {
-            throw new Error("Vui lòng nhập đầy đủ Tên khách hàng và Email");
+            throw new Error("Vui lòng nhập đầy đủ tên và email khách hàng.");
         }
         if (state.cart.length === 0) {
-            throw new Error("Giỏ hàng đang trống. Hãy chọn ít nhất 1 sản phẩm ở Bước 1.");
+            throw new Error("Giỏ hàng đang trống. Hãy chọn ít nhất một sản phẩm.");
         }
         return {
             customer_name: customerName,
@@ -251,35 +233,33 @@
         state.activeOrder = order;
         if (fulfillment) state.activeFulfillment = fulfillment;
 
-        const card = $("activeOrderCard");
-        card.classList.remove("hidden");
+        $("activeOrderCard").classList.remove("hidden");
         $("activeOrderTitle").textContent = `Đơn hàng #${order.id}`;
 
         const badge = $("activeOrderStatusBadge");
-        badge.textContent = order.status;
-        badge.className = "badge badge-" + (order.status || "pending");
+        badge.textContent = formatStatus(order.status);
+        badge.className = "status-badge status-" + (order.status || "pending");
 
         const fulfillmentHtml = state.activeFulfillment
-            ? `<div><strong>Thanh toán:</strong> ${escapeHtml(state.activeFulfillment.paymentMethod)} (${escapeHtml(state.activeFulfillment.paymentTransactionId)})</div>
-               <div><strong>Vận chuyển:</strong> ${escapeHtml(state.activeFulfillment.shippingProvider)} (${escapeHtml(state.activeFulfillment.trackingCode)})</div>`
-            : `<div><strong>Thanh toán:</strong> Chờ xử lý (Bước 3)</div>
-               <div><strong>Vận chuyển:</strong> Chờ xử lý (Bước 3)</div>`;
+            ? `<div>Thanh toán: <strong>${escapeHtml(state.activeFulfillment.paymentMethod)}</strong></div>
+               <div>Vận chuyển: <strong>${escapeHtml(state.activeFulfillment.shippingProvider)}</strong></div>`
+            : `<div>Thanh toán: <strong>Chưa thanh toán</strong></div>
+               <div>Vận chuyển: <strong>Chưa giao hàng</strong></div>`;
 
         $("activeOrderMeta").innerHTML = `
-            <div><strong>Khách hàng:</strong> ${escapeHtml(order.customerName)}</div>
-            <div><strong>Email:</strong> ${escapeHtml(order.customerEmail)}</div>
-            <div><strong>Tổng tiền:</strong> ${formatMoney(order.totalAmount)}</div>
-            <div><strong>Số mặt hàng:</strong> ${(order.items || []).length}</div>
+            <div>Khách hàng: <strong>${escapeHtml(order.customerName)}</strong></div>
+            <div>Tổng tiền: <strong>${formatMoney(order.totalAmount)}</strong></div>
             ${fulfillmentHtml}
         `;
 
         const isCompleted = order.status === "completed";
-        $("btnStep3Complete").disabled = isCompleted;
+        $("btnStep3Complete").classList.toggle("hidden", isCompleted);
+        $("btnStep4Report").classList.toggle("hidden", !isCompleted || reportDone);
         $("btnStep4Report").disabled = !isCompleted || reportDone;
         $("btnGoAnalytics").classList.toggle("hidden", !reportDone);
     }
 
-    async function handleStep2PlaceOrder() {
+    async function handlePlaceOrder() {
         try {
             const payload = buildOrderPayload();
             $("btnStep2PlaceOrder").disabled = true;
@@ -287,14 +267,11 @@
                 method: "POST",
                 body: JSON.stringify(payload)
             });
-            const data = res.data;
             state.activeFulfillment = null;
-            appendTraces(data.apiTraces);
-            renderActiveOrder(data.order, null, false);
+            renderActiveOrder(res.data.order, null, false);
             state.cart = [];
             renderCart();
-            setStepper(2, 3);
-            showToast(res.message, "success");
+            showToast(`Đã tạo đơn hàng #${res.data.order.id} (chờ xử lý).`, "success");
             await Promise.all([loadProducts(), loadOrders()]);
         } catch (err) {
             showToast(err.message, "error");
@@ -303,7 +280,7 @@
         }
     }
 
-    async function handleStep3Complete(orderId) {
+    async function handleCompleteOrder(orderId) {
         const targetId = orderId || (state.activeOrder && state.activeOrder.id);
         if (!targetId) return;
         try {
@@ -315,18 +292,15 @@
                     shipping_provider: $("shippingProvider").value
                 })
             });
-            const data = res.data;
-            appendTraces(data.apiTraces);
-            renderActiveOrder(data.order, data.fulfillment, false);
-            setStepper(3, 4);
-            showToast(res.message, "success");
+            renderActiveOrder(res.data.order, res.data.fulfillment, false);
+            showToast(`Đơn hàng #${targetId} đã hoàn tất thanh toán và giao hàng.`, "success");
             await loadOrders();
         } catch (err) {
             showToast(err.message, "error");
         }
     }
 
-    async function handleStep4GenerateReports(orderId) {
+    async function handleGenerateReports(orderId) {
         const targetId = orderId || (state.activeOrder && state.activeOrder.id);
         if (!targetId) return;
         try {
@@ -337,11 +311,8 @@
                     cost_ratio: Number($("costRatio").value || 0.7)
                 })
             });
-            const data = res.data;
-            appendTraces(data.apiTraces);
-            renderActiveOrder(data.order, state.activeFulfillment, true);
-            setStepper(5, 5);
-            showToast(res.message, "success");
+            renderActiveOrder(res.data.order, state.activeFulfillment, true);
+            showToast(`Đã ghi nhận báo cáo doanh thu cho đơn hàng #${targetId}.`, "success");
             await loadAnalytics();
         } catch (err) {
             showToast(err.message, "error");
@@ -356,13 +327,10 @@
                 method: "POST",
                 body: JSON.stringify(payload)
             });
-            const data = res.data;
-            appendTraces(data.apiTraces);
-            renderActiveOrder(data.order, data.fulfillment, true);
+            renderActiveOrder(res.data.order, res.data.fulfillment, true);
             state.cart = [];
             renderCart();
-            setStepper(5, 5);
-            showToast(res.message, "success");
+            showToast(`Thanh toán thành công đơn hàng #${res.data.order.id}.`, "success");
             await Promise.all([loadProducts(), loadOrders(), loadAnalytics()]);
         } catch (err) {
             showToast(err.message, "error");
@@ -374,32 +342,44 @@
     async function loadOrders() {
         try {
             const orders = await apiFetch("/api/workflow/orders");
-            const tbody = $("ordersTableBody");
-            if (!Array.isArray(orders) || orders.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="muted">Chưa có đơn hàng nào.</td></tr>`;
-                return;
-            }
-            tbody.innerHTML = orders.map((o) => `
-                <tr>
-                    <td>#${o.id}</td>
-                    <td>${escapeHtml(o.customerName)}</td>
-                    <td>${escapeHtml(o.customerEmail)}</td>
-                    <td>${(o.items || []).length}</td>
-                    <td><strong>${formatMoney(o.totalAmount)}</strong></td>
-                    <td><span class="badge badge-${escapeHtml(o.status)}">${escapeHtml(o.status)}</span></td>
-                    <td>
-                        ${o.status === "pending"
-                            ? `<button class="btn btn-success btn-sm" data-complete-order="${o.id}">Hoàn tất (B3)</button>`
-                            : ""}
-                        ${o.status === "completed"
-                            ? `<button class="btn btn-primary btn-sm" data-report-order="${o.id}">Tạo báo cáo (B4)</button>`
-                            : ""}
-                    </td>
-                </tr>
-            `).join("");
+            state.orders = Array.isArray(orders) ? orders : [];
+            const pendingCount = state.orders.filter((o) => o.status === "pending").length;
+            const badge = $("pendingOrderBadge");
+            badge.textContent = pendingCount;
+            badge.classList.toggle("hidden", pendingCount === 0);
+            renderOrders();
         } catch (err) {
-            $("ordersTableBody").innerHTML = `<tr><td colspan="7" class="muted">Lỗi tải đơn hàng: ${escapeHtml(err.message)}</td></tr>`;
+            $("ordersTableBody").innerHTML = `<tr><td colspan="7" class="empty-text">Không thể tải đơn hàng: ${escapeHtml(err.message)}</td></tr>`;
         }
+    }
+
+    function renderOrders() {
+        const filtered = state.orders.filter((o) =>
+            state.orderFilter === "all" ? true : o.status === state.orderFilter
+        );
+        const tbody = $("ordersTableBody");
+        if (filtered.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" class="empty-text">Không có đơn hàng nào.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = filtered.map((o) => `
+            <tr>
+                <td><strong>#${o.id}</strong></td>
+                <td>${escapeHtml(o.customerName)}</td>
+                <td>${escapeHtml(o.customerEmail)}</td>
+                <td>${(o.items || []).length}</td>
+                <td><strong>${formatMoney(o.totalAmount)}</strong></td>
+                <td><span class="status-badge status-${escapeHtml(o.status)}">${formatStatus(o.status)}</span></td>
+                <td class="cell-actions">
+                    ${o.status === "pending"
+                        ? `<button class="btn btn-primary btn-sm" data-complete-order="${o.id}">Hoàn tất đơn</button>`
+                        : ""}
+                    ${o.status === "completed"
+                        ? `<button class="btn btn-secondary btn-sm" data-report-order="${o.id}">Lập báo cáo</button>`
+                        : ""}
+                </td>
+            </tr>
+        `).join("");
     }
 
     async function loadAnalytics() {
@@ -411,45 +391,97 @@
             $("kpiProfit").textContent = formatMoney(summary.totalProfit);
             $("kpiMargin").textContent = `Biên lợi nhuận: ${summary.profitMarginPercent ?? 0}%`;
             $("kpiUnitsSold").textContent = summary.totalUnitsSold ?? 0;
-            $("kpiOrderCount").textContent = `${summary.totalOrderReports ?? 0} báo cáo đơn hàng`;
-            $("kpiProductCount").textContent = `${summary.totalProductReports ?? 0} báo cáo sản phẩm`;
+            $("kpiOrderCount").textContent = `${summary.totalOrderReports ?? 0} đơn hàng`;
+            $("kpiProductCount").textContent = `${summary.totalProductReports ?? 0} bản ghi sản phẩm`;
 
             const orderReports = summary.orderReports || [];
             $("orderReportsBody").innerHTML = orderReports.length === 0
-                ? `<tr><td colspan="6" class="muted">Chưa có báo cáo đơn hàng nào.</td></tr>`
+                ? `<tr><td colspan="6" class="empty-text">Chưa có báo cáo đơn hàng nào.</td></tr>`
                 : orderReports.map((r) => `
                     <tr>
                         <td>#${r.id}</td>
-                        <td>#${r.order_id}</td>
+                        <td>Đơn #${r.order_id}</td>
                         <td>${formatMoney(r.total_revenue)}</td>
                         <td>${formatMoney(r.total_cost)}</td>
-                        <td class="profit-text">${formatMoney(r.total_profit)}</td>
-                        <td><button class="btn btn-secondary btn-sm" data-view-order-report="${r.id}">Xem</button></td>
+                        <td><strong>${formatMoney(r.total_profit)}</strong></td>
+                        <td class="cell-actions"><button class="btn-text" data-view-order-report="${r.id}">Xem</button></td>
                     </tr>
                 `).join("");
 
             const productReports = summary.productReports || [];
             $("productReportsBody").innerHTML = productReports.length === 0
-                ? `<tr><td colspan="7" class="muted">Chưa có báo cáo sản phẩm nào.</td></tr>`
+                ? `<tr><td colspan="7" class="empty-text">Chưa có báo cáo sản phẩm nào.</td></tr>`
                 : productReports.map((r) => `
                     <tr>
                         <td>#${r.id}</td>
-                        <td>#${r.product_id}</td>
+                        <td>SP #${r.product_id}</td>
                         <td>${r.total_sold ?? 0}</td>
                         <td>${r.stock_quantity ?? 0}</td>
                         <td>${formatMoney(r.revenue)}</td>
-                        <td class="profit-text">${formatMoney(r.profit)}</td>
-                        <td><button class="btn btn-secondary btn-sm" data-view-product-report="${r.id}">Xem</button></td>
+                        <td><strong>${formatMoney(r.profit)}</strong></td>
+                        <td class="cell-actions"><button class="btn-text" data-view-product-report="${r.id}">Xem</button></td>
                     </tr>
                 `).join("");
         } catch (err) {
-            showToast("Lỗi tải thống kê: " + err.message, "error");
+            showToast("Không thể tải báo cáo: " + err.message, "error");
         }
     }
 
-    function openModal(title, data) {
-        $("modalTitle").textContent = title;
-        $("modalJson").textContent = JSON.stringify(data, null, 2);
+    function openOrderReportModal(r) {
+        $("modalTitle").textContent = `Báo cáo đơn hàng #${r.order_id}`;
+        const children = Array.isArray(r.product_reports) ? r.product_reports : [];
+        const itemsTable = children.length > 0 ? `
+            <table>
+                <thead>
+                    <tr>
+                        <th>Sản phẩm</th>
+                        <th>Đã bán</th>
+                        <th>Tồn kho</th>
+                        <th>Doanh thu</th>
+                        <th>Chi phí</th>
+                        <th>Lợi nhuận</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${children.map((p) => `
+                        <tr>
+                            <td>SP #${p.product_id}</td>
+                            <td>${p.total_sold ?? 0}</td>
+                            <td>${p.stock_quantity ?? 0}</td>
+                            <td>${formatMoney(p.revenue)}</td>
+                            <td>${formatMoney(p.cost)}</td>
+                            <td><strong>${formatMoney(p.profit)}</strong></td>
+                        </tr>
+                    `).join("")}
+                </tbody>
+            </table>` : "";
+
+        $("modalBody").innerHTML = `
+            <div class="detail-list">
+                <div class="detail-item"><span>Mã báo cáo</span><strong>#${r.id}</strong></div>
+                <div class="detail-item"><span>Mã đơn hàng</span><strong>#${r.order_id}</strong></div>
+                <div class="detail-item"><span>Tổng doanh thu</span><strong>${formatMoney(r.total_revenue)}</strong></div>
+                <div class="detail-item"><span>Tổng chi phí</span><strong>${formatMoney(r.total_cost)}</strong></div>
+                <div class="detail-item"><span>Lợi nhuận</span><strong>${formatMoney(r.total_profit)}</strong></div>
+            </div>
+            ${itemsTable}
+        `;
+        $("detailModal").classList.remove("hidden");
+    }
+
+    function openProductReportModal(r) {
+        $("modalTitle").textContent = `Báo cáo sản phẩm #${r.product_id}`;
+        $("modalBody").innerHTML = `
+            <div class="detail-list">
+                <div class="detail-item"><span>Mã báo cáo</span><strong>#${r.id}</strong></div>
+                <div class="detail-item"><span>Mã sản phẩm</span><strong>#${r.product_id}</strong></div>
+                <div class="detail-item"><span>Số lượng đã bán</span><strong>${r.total_sold ?? 0}</strong></div>
+                <div class="detail-item"><span>Tồn kho hiện tại</span><strong>${r.stock_quantity ?? 0}</strong></div>
+                <div class="detail-item"><span>Doanh thu</span><strong>${formatMoney(r.revenue)}</strong></div>
+                <div class="detail-item"><span>Chi phí</span><strong>${formatMoney(r.cost)}</strong></div>
+                <div class="detail-item"><span>Lợi nhuận</span><strong>${formatMoney(r.profit)}</strong></div>
+            </div>
+        `;
         $("detailModal").classList.remove("hidden");
     }
 
@@ -458,13 +490,12 @@
     }
 
     function switchTab(tabId) {
-        document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabId));
+        document.querySelectorAll(".nav-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabId));
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === tabId));
         if (tabId === "tabOrders") loadOrders();
         if (tabId === "tabAnalytics") loadAnalytics();
     }
 
-    // Event bindings
     $("loginForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         try {
@@ -478,13 +509,13 @@
                 })
             });
             if (!res.success || !res.token) {
-                throw new Error(res.message || "Đăng nhập thất bại");
+                throw new Error(res.message || "Sai tên đăng nhập hoặc mật khẩu.");
             }
             state.token = res.token;
             state.userName = res.userName || $("username").value.trim();
             sessionStorage.setItem("soa_jwt_token", state.token);
             sessionStorage.setItem("soa_user_name", state.userName);
-            showToast("Đăng nhập thành công! Đã nhận JWT Token từ Auth Service (8080).", "success");
+            showToast("Đăng nhập thành công.", "success");
             setAuthenticatedUI(true);
         } catch (err) {
             showToast(err.message, "error");
@@ -503,7 +534,6 @@
         showToast("Đã đăng xuất.");
     });
 
-    $("btnRefreshHealth").addEventListener("click", checkHealth);
     $("btnReloadProducts").addEventListener("click", loadProducts);
     $("btnReloadOrders").addEventListener("click", loadOrders);
     $("btnReloadAnalytics").addEventListener("click", loadAnalytics);
@@ -513,24 +543,29 @@
     $("btnClearCart").addEventListener("click", () => {
         state.cart = [];
         renderCart();
+        renderProducts();
     });
 
-    $("btnClearTrace").addEventListener("click", () => {
-        state.traces = [];
-        renderTraces();
-    });
-
-    $("btnStep2PlaceOrder").addEventListener("click", handleStep2PlaceOrder);
-    $("btnStep3Complete").addEventListener("click", () => handleStep3Complete());
-    $("btnStep4Report").addEventListener("click", () => handleStep4GenerateReports());
+    $("btnStep2PlaceOrder").addEventListener("click", handlePlaceOrder);
+    $("btnStep3Complete").addEventListener("click", () => handleCompleteOrder());
+    $("btnStep4Report").addEventListener("click", () => handleGenerateReports());
     $("btnFullCheckout").addEventListener("click", handleFullCheckout);
     $("btnGoAnalytics").addEventListener("click", () => switchTab("tabAnalytics"));
 
     $("btnCloseModal").addEventListener("click", closeModal);
     $("modalBackdrop").addEventListener("click", closeModal);
 
-    document.querySelectorAll(".tab").forEach((btn) => {
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
         btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll("[data-order-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            state.orderFilter = btn.dataset.orderFilter;
+            document.querySelectorAll("[data-order-filter]").forEach((b) =>
+                b.classList.toggle("active", b.dataset.orderFilter === state.orderFilter));
+            renderOrders();
+        });
     });
 
     document.addEventListener("click", async (e) => {
@@ -539,29 +574,31 @@
             addToCart(Number(addBtn.dataset.addProduct));
             return;
         }
-        const remBtn = e.target.closest("[data-remove-product]");
-        if (remBtn) {
-            const id = Number(remBtn.dataset.removeProduct);
-            state.cart = state.cart.filter((i) => i.productId !== id);
-            renderCart();
+        const decBtn = e.target.closest("[data-qty-dec]");
+        if (decBtn) {
+            changeCartQty(Number(decBtn.dataset.qtyDec), -1);
+            return;
+        }
+        const incBtn = e.target.closest("[data-qty-inc]");
+        if (incBtn) {
+            changeCartQty(Number(incBtn.dataset.qtyInc), 1);
             return;
         }
         const completeBtn = e.target.closest("[data-complete-order]");
         if (completeBtn) {
-            await handleStep3Complete(Number(completeBtn.dataset.completeOrder));
+            await handleCompleteOrder(Number(completeBtn.dataset.completeOrder));
             return;
         }
         const reportBtn = e.target.closest("[data-report-order]");
         if (reportBtn) {
-            await handleStep4GenerateReports(Number(reportBtn.dataset.reportOrder));
+            await handleGenerateReports(Number(reportBtn.dataset.reportOrder));
             return;
         }
         const viewOrderRep = e.target.closest("[data-view-order-report]");
         if (viewOrderRep) {
             try {
-                const id = Number(viewOrderRep.dataset.viewOrderReport);
-                const detail = await apiFetch(`/api/workflow/reports/orders/${id}`);
-                openModal(`Chi tiết Báo cáo Đơn hàng #${id} (GET :8083/reports/orders/${id})`, detail);
+                const detail = await apiFetch(`/api/workflow/reports/orders/${Number(viewOrderRep.dataset.viewOrderReport)}`);
+                openOrderReportModal(detail);
             } catch (err) {
                 showToast(err.message, "error");
             }
@@ -570,32 +607,13 @@
         const viewProdRep = e.target.closest("[data-view-product-report]");
         if (viewProdRep) {
             try {
-                const id = Number(viewProdRep.dataset.viewProductReport);
-                const detail = await apiFetch(`/api/workflow/reports/products/${id}`);
-                openModal(`Chi tiết Báo cáo Sản phẩm #${id} (GET :8083/reports/products/${id})`, detail);
+                const detail = await apiFetch(`/api/workflow/reports/products/${Number(viewProdRep.dataset.viewProductReport)}`);
+                openProductReportModal(detail);
             } catch (err) {
                 showToast(err.message, "error");
             }
         }
     });
 
-    document.addEventListener("change", (e) => {
-        const qtyInput = e.target.closest("[data-qty-product]");
-        if (!qtyInput) return;
-        const id = Number(qtyInput.dataset.qtyProduct);
-        const item = state.cart.find((c) => c.productId === id);
-        if (!item) return;
-        let val = parseInt(qtyInput.value, 10);
-        if (isNaN(val) || val < 1) val = 1;
-        if (val > item.stock) {
-            val = item.stock;
-            showToast(`Tối đa còn ${item.stock} sản phẩm trong kho`, "error");
-        }
-        item.quantity = val;
-        renderCart();
-    });
-
-    // Init
-    checkHealth();
     setAuthenticatedUI(Boolean(state.token));
 })();

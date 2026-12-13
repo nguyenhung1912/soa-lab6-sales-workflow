@@ -10,7 +10,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Stateless security configuration for SOA Lab 6 Orchestration Service & Web Client.
+ * Spring Security configuration.
  */
 @Configuration
 @EnableWebSecurity

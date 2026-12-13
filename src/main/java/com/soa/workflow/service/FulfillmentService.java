@@ -12,8 +12,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 /**
- * Single-responsibility service for Step 3: simulating third-party payment & shipping
- * and updating the order status via Order Service (SRP).
+ * Handles order payment and shipping completion.
  */
 @Service
 public class FulfillmentService {
@@ -26,6 +25,9 @@ public class FulfillmentService {
         this.orderServiceClient = orderServiceClient;
     }
 
+    /**
+     * Completes payment, shipping, and order status.
+     */
     public WorkflowExecutionResult completeOrderFulfillment(Integer orderId,
             WorkflowStepRequests.CompleteOrderRequest request) {
         if (orderId == null || orderId <= 0) {

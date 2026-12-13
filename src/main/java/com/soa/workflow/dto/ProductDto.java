@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * Product contract from Product Service (Lab 3 - Port 8081).
+ * Product DTO.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ProductDto {

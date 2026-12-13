@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST client communicating with Product Service (Lab 3 - Port 8081).
+ * Client for Product Service.
  */
 @Service
 public class ProductServiceClient extends BaseServiceClient {
@@ -46,7 +46,7 @@ public class ProductServiceClient extends BaseServiceClient {
     }
 
     /**
-     * Calls PUT /products/{id} to update product stock quantity while preserving name, description, and price.
+     * Updates product quantity.
      */
     public ProductDto updateProductQuantity(ProductDto currentProduct, int newQuantity) {
         Map<String, Object> payload = new LinkedHashMap<>();

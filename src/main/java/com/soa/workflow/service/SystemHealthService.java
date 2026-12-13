@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Single-responsibility service aggregating health status of all registered SOA services (SRP & OCP).
+ * Checks health of all services.
  */
 @Service
 public class SystemHealthService {
@@ -19,6 +19,9 @@ public class SystemHealthService {
         this.downstreamHealthChecks = downstreamHealthChecks;
     }
 
+    /**
+     * Returns health status map for all services.
+     */
     public Map<String, Object> checkAllServices() {
         Map<String, Object> statuses = new LinkedHashMap<>();
         for (DownstreamHealthCheck check : downstreamHealthChecks) {

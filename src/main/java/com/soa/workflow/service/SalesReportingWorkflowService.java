@@ -21,8 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Single-responsibility service for Steps 4 & 5: generating order/product reports
- * and aggregating sales analytics KPIs via Reporting Service (SRP).
+ * Handles report generation and sales analytics.
  */
 @Service
 public class SalesReportingWorkflowService {

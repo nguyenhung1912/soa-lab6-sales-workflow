@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Global exception handler returning consistent JSON responses.
+ * Global exception handler.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {

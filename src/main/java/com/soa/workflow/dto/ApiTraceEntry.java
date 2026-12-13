@@ -3,7 +3,7 @@ package com.soa.workflow.dto;
 import java.time.LocalDateTime;
 
 /**
- * Trace record of each REST API call executed across SOA services during a workflow.
+ * API call trace entry.
  */
 public class ApiTraceEntry {
 

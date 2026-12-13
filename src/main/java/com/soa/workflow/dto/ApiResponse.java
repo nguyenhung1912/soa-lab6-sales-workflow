@@ -3,7 +3,7 @@ package com.soa.workflow.dto;
 import java.time.LocalDateTime;
 
 /**
- * Standard API response wrapper used by the orchestration service.
+ * Standard API response wrapper.
  */
 public class ApiResponse<T> {
 

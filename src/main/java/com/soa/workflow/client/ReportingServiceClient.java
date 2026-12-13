@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST client communicating with Reporting Service (Lab 5 - Port 8083).
+ * Client for Reporting Service.
  */
 @Service
 public class ReportingServiceClient extends BaseServiceClient {

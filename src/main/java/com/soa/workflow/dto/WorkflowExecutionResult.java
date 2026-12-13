@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Aggregated result object returned by orchestration workflow steps and full checkout.
+ * Workflow execution result DTO.
  */
 public class WorkflowExecutionResult {
 
@@ -74,7 +74,7 @@ public class WorkflowExecutionResult {
     }
 
     /**
-     * Simulated third-party payment & shipping confirmation metadata.
+     * Payment and shipping info DTO.
      */
     public static class ThirdPartyFulfillmentInfo {
         private String paymentMethod;
@@ -147,7 +147,7 @@ public class WorkflowExecutionResult {
     }
 
     /**
-     * Sales analytics summary computed from Reporting Service data for client dashboard.
+     * Sales analytics summary DTO.
      */
     public static class SalesAnalyticsSummary {
         private int totalOrderReports;

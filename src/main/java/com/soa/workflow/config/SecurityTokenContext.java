@@ -1,8 +1,7 @@
 package com.soa.workflow.config;
 
 /**
- * Thread-local holder for the current request's JWT token so it can be forwarded
- * to downstream SOA services (Product, Order, Reporting).
+ * Holds JWT token per request thread.
  */
 public final class SecurityTokenContext {
 
